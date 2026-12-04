@@ -25,6 +25,12 @@
       -webkit-font-smoothing: antialiased;
     }
 
+    html,
+    body {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
     body {
       background-color: var(--page-bg);
       color: var(--text-main);
@@ -32,7 +38,8 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      min-height: 100vh;
+      height: 100vh;
+      height: 100dvh;
     }
 
     .app-container {
@@ -49,6 +56,7 @@
     }
 
     header {
+      position: relative;
       text-align: center;
       margin-bottom: 24px;
       width: 100%;
@@ -65,7 +73,9 @@
       font-size: 14px;
       color: var(--text-muted);
       font-weight: 400;
-      min-height: 17px;
+      line-height: 1.25;
+      height: 2.5em;
+      overflow: hidden;
     }
 
     .difficulty-selector {
@@ -96,7 +106,13 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     }
 
+    .difficulty-selector button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
     .board-wrapper {
+      position: relative;
       background: var(--grid-gap);
       border-radius: 12px;
       padding: 2px;
@@ -105,11 +121,19 @@
 
     .board {
       display: grid;
-      grid-template-columns: repeat(3, 80px);
-      grid-template-rows: repeat(3, 80px);
+      grid-template-columns: repeat(3, var(--square-size, 80px));
+      grid-template-rows: repeat(3, var(--square-size, 80px));
       gap: 2px;
       border-radius: 10px;
       overflow: hidden;
+    }
+
+    .cell.extra-square {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      border: 2px dashed currentColor;
+      border-radius: 10px;
     }
 
     .cell {
@@ -136,6 +160,21 @@
     .cell.o {
       color: var(--red);
       animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .cell.crossed-out {
+      position: relative;
+    }
+
+    .cell.crossed-out::after {
+      content: '';
+      position: absolute;
+      width: 34px;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--red);
+      transform: rotate(-25deg);
+      pointer-events: none;
     }
 
     .cell.disabled {
@@ -182,6 +221,88 @@
     footer a:hover {
       color: var(--text-main);
     }
+    .help-btn {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--segment-bg);
+      color: var(--text-main);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .help-dialog {
+      width: min(320px, calc(100% - 24px));
+      max-height: calc(100dvh - 24px);
+      margin: auto;
+      padding: 20px;
+      border: 0;
+      border-radius: 20px;
+      color: var(--text-main);
+      background: var(--card-bg);
+      box-shadow: 0 10px 40px rgb(0 0 0 / 15%);
+    }
+
+    .help-dialog::backdrop {
+      background: rgb(0 0 0 / 30%);
+    }
+
+    .help-dialog h2 {
+      font-size: 20px;
+      margin-bottom: 8px;
+    }
+
+    .help-dialog ol {
+      padding-left: 20px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .help-dialog li + li {
+      margin-top: 6px;
+    }
+
+    .help-dialog form {
+      margin-top: 14px;
+    }
+
+    @media (max-height: 640px) {
+      .app-container {
+        --square-size: clamp(24px, calc((100dvh - 220px) / 3), 80px);
+        padding-block: 12px;
+      }
+
+      header,
+      .difficulty-selector,
+      .board-wrapper {
+        margin-bottom: 8px;
+      }
+
+      h1 {
+        margin-bottom: 4px;
+      }
+
+      .cell {
+        font-size: min(40px, var(--square-size, 80px));
+      }
+
+      .cell.crossed-out::after {
+        width: min(34px, 80%);
+      }
+
+      .reset-btn {
+        padding-block: 8px;
+      }
+
+      footer {
+        margin-top: 8px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -189,13 +310,19 @@
   <div class="app-container">
     <header>
       <h1>Tic Tac Toe</h1>
-      <div class="status" id="status">Your turn</div>
+      <button type="button" class="help-btn" id="helpBtn" aria-label="How to play" aria-haspopup="dialog">?</button>
+      <div class="status" id="status" aria-live="polite">Choose X or O to start</div>
     </header>
 
     <div class="difficulty-selector">
       <button class="active" data-diff="easy">Easy</button>
       <button data-diff="medium">Medium</button>
       <button data-diff="impossible">Impossible</button>
+    </div>
+
+    <div class="difficulty-selector" role="group" aria-label="Choose your mark">
+      <button data-mark="X" aria-pressed="false">Play as X</button>
+      <button data-mark="O" aria-pressed="false">Play as O</button>
     </div>
 
     <div class="board-wrapper">
@@ -219,17 +346,38 @@
     Created by <a href="https://github.com/beekay12" target="_blank">github.com/beekay12</a>
   </footer>
 
+  <dialog class="help-dialog" id="helpDialog" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">How to play</h2>
+    <ol>
+      <li>Choose a difficulty and pick X or O. X goes first.</li>
+      <li>On your turn, tap an empty square to place your mark.</li>
+      <li>Get three in a row across, down, or diagonally to win.</li>
+      <li>Use Restart to start a new round with the same mark.</li>
+    </ol>
+    <form method="dialog">
+      <button class="reset-btn" autofocus>Got it</button>
+    </form>
+  </dialog>
+
   <script>
+    const boardWrapper = document.querySelector('.board-wrapper');
     const cells = document.querySelectorAll('.cell');
     const statusElement = document.getElementById('status');
     const resetBtn = document.getElementById('resetBtn');
-    const diffButtons = document.querySelectorAll('.difficulty-selector button');
+    const diffButtons = document.querySelectorAll('[data-diff]');
+    const markButtons = document.querySelectorAll('[data-mark]');
 
     let board = ['', '', '', '', '', '', '', '', ''];
-    let gameActive = true;
+    let gameActive = false;
     let difficulty = 'easy';
-    const HUMAN = 'X';
-    const AI = 'O';
+    let aiTimer = null;
+    let extraSquare = null;
+    let humanMark = null;
+    let firstMark = null;
+    let lastHumanMove = null;
+    let aiMark = null;
+
+    const cheatVibration = [45, 55, 85];
 
     const winningConditions = [
       [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -246,41 +394,175 @@
       });
     });
 
+    markButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.disabled) return;
+        humanMark = button.dataset.mark;
+        firstMark ??= humanMark;
+        aiMark = humanMark === 'X' ? 'O' : 'X';
+        markButtons.forEach(option => {
+          const selected = option === button;
+          option.classList.toggle('active', selected);
+          option.disabled = firstMark === 'O' && option.dataset.mark === 'X';
+          option.setAttribute('aria-pressed', selected);
+        });
+        resetGame();
+      });
+    });
+
     function handleCellClick(e) {
       const index = parseInt(e.target.getAttribute('data-index'));
 
-      if (board[index] !== '' || !gameActive) return;
+      if (humanMark === null) {
+        statusElement.textContent = 'Nice try. Pick X or O first!';
+        navigator.vibrate?.(35);
+        return;
+      }
 
-      makeMove(index, HUMAN);
+      if (board[index] !== '' || !gameActive || aiTimer !== null) return;
+      lastHumanMove = index;
 
-      if (gameActive) {
-        statusElement.textContent = "AI is thinking...";
-        setTimeout(aiMove, 350);
+      if (difficulty === 'impossible') {
+        board[index] = humanMark;
+        const wouldWin = checkWinCombo(board, humanMark);
+        board[index] = '';
+
+        if (wouldWin) {
+          stealSquare(index, 'AI is stealing your move…');
+          return;
+        }
+      }
+
+      makeMove(index, humanMark);
+
+      if (gameActive && aiTimer === null) {
+        aiTimer = setTimeout(aiMove, 350);
       }
     }
 
-    function makeMove(index, player) {
+    function placeMark(index, player) {
       board[index] = player;
       const cell = cells[index];
       cell.textContent = player;
       cell.classList.add(player.toLowerCase(), 'disabled');
+    }
 
+    function stealSquare(index, message) {
+      navigator.vibrate?.(cheatVibration);
+      const cell = cells[index];
+      cell.textContent = humanMark;
+      cell.classList.add(humanMark.toLowerCase(), 'crossed-out', 'disabled');
+      statusElement.textContent = message;
+
+      aiTimer = setTimeout(() => {
+        aiTimer = null;
+        cell.classList.remove(humanMark.toLowerCase(), 'crossed-out');
+        placeMark(index, aiMark);
+        finishMove(aiMark, index);
+        showTaunt();
+      }, 650);
+    }
+
+    function showTaunt() {
+      const taunt = randomChoice(['Oopsie!', 'Finders keepers!', 'Did I do that?', 'My square now!']);
+      statusElement.textContent = taunt + ' ' + statusElement.textContent;
+    }
+
+    function findExtension() {
+      for (const line of winningConditions) {
+        // Check each end. The two marks nearest that end must belong to the AI.
+        for (const [edge, next] of [line, [...line].reverse()]) {
+          if (board[edge] !== aiMark || board[next] !== aiMark) continue;
+          return {
+            pair: [edge, next],
+            row: 2 * Math.floor(edge / 3) - Math.floor(next / 3),
+            column: 2 * (edge % 3) - (next % 3),
+          };
+        }
+      }
+      return null;
+    }
+
+    function extendBoard({ pair, row, column }) {
+      const frame = boardWrapper.getBoundingClientRect();
+      const firstCell = cells[0].getBoundingClientRect();
+      const columnStep = cells[1].getBoundingClientRect().left - firstCell.left;
+      const rowStep = cells[3].getBoundingClientRect().top - firstCell.top;
+      const alignedLeft = firstCell.left + column * columnStep;
+      const alignedTop = firstCell.top + row * rowStep;
+      const { clientWidth, clientHeight } = document.body;
+      const left = Math.max(4, Math.min(alignedLeft, clientWidth - firstCell.width - 4));
+      const top = Math.max(4, Math.min(alignedTop, clientHeight - firstCell.height - 4));
+
+      extraSquare = document.createElement('div');
+      extraSquare.className = 'cell extra-square disabled win-highlight ' + aiMark.toLowerCase();
+      extraSquare.style.left = (left - frame.left) + 'px';
+      extraSquare.style.top = (top - frame.top) + 'px';
+      extraSquare.style.width = firstCell.width + 'px';
+      extraSquare.style.height = firstCell.height + 'px';
+      extraSquare.textContent = aiMark;
+      boardWrapper.append(extraSquare);
+      navigator.vibrate?.(cheatVibration);
+      highlightWin(pair);
+      gameActive = false;
+      statusElement.textContent = 'AI wins';
+      showTaunt();
+    }
+
+    function makeMove(index, player) {
+      placeMark(index, player);
+      finishMove(player);
+    }
+
+    function finishMove(player, stolenIndex = null) {
       const winCombo = checkWinCombo(board, player);
       
       if (winCombo) {
-        statusElement.textContent = player === HUMAN ? 'You won!' : 'AI wins';
+        statusElement.textContent = player === humanMark ? 'You won!' : 'AI wins';
         gameActive = false;
         highlightWin(winCombo);
         return;
       }
 
       if (board.every(c => c !== '')) {
+        if (difficulty === 'impossible') {
+          if (stolenIndex !== null) {
+            gameActive = false;
+            highlightWin([stolenIndex]);
+            statusElement.textContent = 'AI wins by theft';
+            return;
+          }
+
+          const canStealLatest = board[lastHumanMove] === humanMark && winningConditions.some(line =>
+            line.includes(lastHumanMove) && line.every(index => index === lastHumanMove || board[index] === aiMark)
+          );
+          if (canStealLatest) {
+            stealSquare(lastHumanMove, 'A draw? Let me fix that…');
+            return;
+          }
+
+          const extension = findExtension();
+          if (extension) {
+            statusElement.textContent = 'AI is drawing another square…';
+            aiTimer = setTimeout(() => {
+              aiTimer = null;
+              extendBoard(extension);
+            }, 650);
+            return;
+          }
+
+          const lines = winningConditions.map(line => line.filter(index => board[index] === humanMark));
+          const fewestMarks = Math.min(...lines.map(line => line.length));
+          const square = randomChoice(randomChoice(lines.filter(line => line.length === fewestMarks)));
+          stealSquare(square, 'A draw? Let me fix that…');
+          return;
+        }
         statusElement.textContent = "It's a draw";
         gameActive = false;
         return;
       }
 
-      statusElement.textContent = player === HUMAN ? "AI is thinking..." : "Your turn";
+      statusElement.textContent = player === humanMark ? "AI is thinking..." : "Your turn";
     }
 
     function checkWinCombo(currentBoard, player) {
@@ -299,93 +581,107 @@
       });
     }
 
-    function aiMove() {
-      if (!gameActive) return;
-
-      let moveIndex;
-      const availableSpots = board.reduce((acc, val, idx) => val === '' ? acc.concat(idx) : acc, []);
-
-      if (difficulty === 'easy') {
-        moveIndex = availableSpots[Math.floor(Math.random() * availableSpots.length)];
-      } else if (difficulty === 'medium') {
-        if (Math.random() < 0.4) {
-          moveIndex = availableSpots[Math.floor(Math.random() * availableSpots.length)];
-        } else {
-          moveIndex = minimax(board, AI).index;
-        }
-      } else {
-        moveIndex = minimax(board, AI).index;
-      }
-
-      makeMove(moveIndex, AI);
+    function availableMoves(position) {
+      return position.flatMap((cell, index) => cell === '' ? [index] : []);
     }
 
-    function checkWin(currentBoard, player) {
-      return winningConditions.some(condition => {
-        return condition.every(index => currentBoard[index] === player);
+    function randomChoice(options) {
+      return options[Math.floor(Math.random() * options.length)];
+    }
+
+    function immediateWin(position, moves, player) {
+      return moves.find(index => {
+        position[index] = player;
+        const wins = checkWinCombo(position, player);
+        position[index] = '';
+        return wins;
       });
     }
 
-    function minimax(newBoard, player) {
-      const availSpots = newBoard.reduce((acc, val, idx) => val === '' ? acc.concat(idx) : acc, []);
+    function aiMove() {
+      aiTimer = null;
+      if (!gameActive) return;
 
-      if (checkWin(newBoard, HUMAN)) return { score: -10 };
-      if (checkWin(newBoard, AI)) return { score: 10 };
-      if (availSpots.length === 0) return { score: 0 };
-
-      const moves = [];
-
-      for (let i = 0; i < availSpots.length; i++) {
-        const move = {};
-        move.index = availSpots[i];
-        newBoard[availSpots[i]] = player;
-
-        if (player === AI) {
-          const result = minimax(newBoard, HUMAN);
-          move.score = result.score;
-        } else {
-          const result = minimax(newBoard, AI);
-          move.score = result.score;
-        }
-
-        newBoard[availSpots[i]] = '';
-        moves.push(move);
-      }
-
-      let bestMove;
-      if (player === AI) {
-        let bestScore = -10000;
-        for (let i = 0; i < moves.length; i++) {
-          if (moves[i].score > bestScore) {
-            bestScore = moves[i].score;
-            bestMove = i;
-          }
-        }
+      const moves = availableMoves(board);
+      let index;
+      if (difficulty === 'easy') {
+        index = randomChoice(moves);
+      } else if (difficulty === 'medium') {
+        index = immediateWin(board, moves, aiMark)
+          ?? immediateWin(board, moves, humanMark)
+          ?? randomChoice(moves);
       } else {
-        let bestScore = 10000;
-        for (let i = 0; i < moves.length; i++) {
-          if (moves[i].score < bestScore) {
-            bestScore = moves[i].score;
-            bestMove = i;
+        const threat = immediateWin(board, moves, humanMark);
+        // Leave a winning square open so Impossible can steal it if played.
+        const candidates = moves.length > 1 && threat !== undefined && Math.random() < 0.5
+          ? moves.filter(move => move !== threat)
+          : moves;
+        let bestScore = -Infinity;
+        let bestMoves = [];
+        for (const move of candidates) {
+          board[move] = aiMark;
+          const score = minimax(board, humanMark, 1);
+          board[move] = '';
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestMoves = [];
           }
+          if (score === bestScore) bestMoves.push(move);
         }
+        index = randomChoice(bestMoves);
       }
 
-      return moves[bestMove];
+      makeMove(index, aiMark);
+    }
+
+    function minimax(position, player, depth) {
+      if (checkWinCombo(position, humanMark)) return depth - 10;
+      if (checkWinCombo(position, aiMark)) return 10 - depth;
+
+      const moves = availableMoves(position);
+      if (moves.length === 0) return 0;
+
+      const nextPlayer = player === aiMark ? humanMark : aiMark;
+      const scores = moves.map(index => {
+        position[index] = player;
+        const score = minimax(position, nextPlayer, depth + 1);
+        position[index] = '';
+        return score;
+      });
+
+      return player === aiMark ? Math.max(...scores) : Math.min(...scores);
     }
 
     function resetGame() {
+      clearTimeout(aiTimer);
+      aiTimer = null;
       board = ['', '', '', '', '', '', '', '', ''];
-      gameActive = true;
-      statusElement.textContent = "Your turn";
+      gameActive = humanMark !== null;
+      lastHumanMove = null;
+      if (extraSquare) {
+        extraSquare.remove();
+        extraSquare = null;
+      }
       cells.forEach(cell => {
         cell.textContent = '';
         cell.className = 'cell';
       });
+
+      if (!gameActive) {
+        statusElement.textContent = 'Choose X or O to start';
+      } else if (aiMark === 'X') {
+        statusElement.textContent = 'AI is thinking...';
+        aiTimer = setTimeout(aiMove, 350);
+      } else {
+        statusElement.textContent = 'Your turn';
+      }
     }
 
     cells.forEach(cell => cell.addEventListener('click', handleCellClick));
     resetBtn.addEventListener('click', resetGame);
+    const helpDialog = document.getElementById('helpDialog');
+    document.getElementById('helpBtn').addEventListener('click', () => helpDialog.showModal());
   </script>
 </body>
 </html>

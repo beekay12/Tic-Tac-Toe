@@ -5,10 +5,10 @@ A browser-based Tic-Tac-Toe game built with vanilla HTML, CSS, and JavaScript.
 ## How to play
 
 1. Choose **Easy**, **Medium**, or **Impossible**.
-2. On your turn, select an empty square to place your mark.
-3. Get three marks in a row, column, or diagonal to win.
+2. Pick **X** or **O**. X always goes first.
+3. On your turn, select an empty square. Get three marks in a row, column, or diagonal to win.
 
-Use **Restart** to start another round.
+Use the **?** button to open the in-game guide or **Restart** to start another round. The layout adapts to smaller screens and provides vibration feedback on supported devices.
 
 ## Run locally
 
