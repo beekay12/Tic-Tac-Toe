@@ -428,6 +428,16 @@
         board[index] = '';
 
         if (wouldWin) {
+          // A scratch-out uses only the clicked square, even on the final turn.
+          if (availableMoves(board).length === 1) {
+            board[index] = aiMark;
+            const stealWins = checkWinCombo(board, aiMark);
+            board[index] = '';
+            if (!stealWins) {
+              if (!queueExtension()) makeMove(index, aiMark);
+              return;
+            }
+          }
           stealSquare(index, 'AI is stealing your move…');
           return;
         }
@@ -458,7 +468,7 @@
         aiTimer = null;
         cell.classList.remove(humanMark.toLowerCase(), 'crossed-out');
         placeMark(index, aiMark);
-        finishMove(aiMark, index);
+        finishMove(aiMark);
         showTaunt();
       }, 650);
     }
@@ -473,33 +483,45 @@
         // Check each end. The two marks nearest that end must belong to the AI.
         for (const [edge, next] of [line, [...line].reverse()]) {
           if (board[edge] !== aiMark || board[next] !== aiMark) continue;
-          return {
-            pair: [edge, next],
-            row: 2 * Math.floor(edge / 3) - Math.floor(next / 3),
-            column: 2 * (edge % 3) - (next % 3),
-          };
+          const row = 2 * Math.floor(edge / 3) - Math.floor(next / 3);
+          const column = 2 * (edge % 3) - (next % 3);
+          const position = extensionPosition(row, column);
+          if (position) return { pair: [edge, next], position };
         }
       }
       return null;
     }
 
-    function extendBoard({ pair, row, column }) {
+    function extensionPosition(row, column) {
       const frame = boardWrapper.getBoundingClientRect();
-      const firstCell = cells[0].getBoundingClientRect();
-      const columnStep = cells[1].getBoundingClientRect().left - firstCell.left;
-      const rowStep = cells[3].getBoundingClientRect().top - firstCell.top;
-      const alignedLeft = firstCell.left + column * columnStep;
-      const alignedTop = firstCell.top + row * rowStep;
+      const first = cells[0];
+      const width = first.offsetWidth;
+      const height = first.offsetHeight;
+      const left = first.offsetLeft + column * (cells[1].offsetLeft - first.offsetLeft);
+      const top = first.offsetTop + row * (cells[3].offsetTop - first.offsetTop);
       const { clientWidth, clientHeight } = document.body;
-      const left = Math.max(4, Math.min(alignedLeft, clientWidth - firstCell.width - 4));
-      const top = Math.max(4, Math.min(alignedTop, clientHeight - firstCell.height - 4));
+      const fits = frame.left + left >= 4 && frame.left + left + width <= clientWidth - 4
+        && frame.top + top >= 4 && frame.top + top + height <= clientHeight - 4;
+      return fits ? { left, top, width, height } : null;
+    }
 
+    function queueExtension() {
+      const extension = findExtension();
+      if (!extension) return false;
+      statusElement.textContent = 'AI is drawing another square…';
+      aiTimer = setTimeout(() => {
+        aiTimer = null;
+        extendBoard(extension);
+      }, 650);
+      return true;
+    }
+
+    function extendBoard({ pair, position }) {
       extraSquare = document.createElement('div');
       extraSquare.className = 'cell extra-square disabled win-highlight ' + aiMark.toLowerCase();
-      extraSquare.style.left = (left - frame.left) + 'px';
-      extraSquare.style.top = (top - frame.top) + 'px';
-      extraSquare.style.width = firstCell.width + 'px';
-      extraSquare.style.height = firstCell.height + 'px';
+      for (const [property, value] of Object.entries(position)) {
+        extraSquare.style[property] = value + 'px';
+      }
       extraSquare.textContent = aiMark;
       boardWrapper.append(extraSquare);
       navigator.vibrate?.(cheatVibration);
@@ -514,7 +536,7 @@
       finishMove(player);
     }
 
-    function finishMove(player, stolenIndex = null) {
+    function finishMove(player) {
       const winCombo = checkWinCombo(board, player);
       
       if (winCombo) {
@@ -526,13 +548,6 @@
 
       if (board.every(c => c !== '')) {
         if (difficulty === 'impossible') {
-          if (stolenIndex !== null) {
-            gameActive = false;
-            highlightWin([stolenIndex]);
-            statusElement.textContent = 'AI wins by theft';
-            return;
-          }
-
           const canStealLatest = board[lastHumanMove] === humanMark && winningConditions.some(line =>
             line.includes(lastHumanMove) && line.every(index => index === lastHumanMove || board[index] === aiMark)
           );
@@ -541,20 +556,12 @@
             return;
           }
 
-          const extension = findExtension();
-          if (extension) {
-            statusElement.textContent = 'AI is drawing another square…';
-            aiTimer = setTimeout(() => {
-              aiTimer = null;
-              extendBoard(extension);
-            }, 650);
-            return;
-          }
+          if (queueExtension()) return;
 
+          // Every full 3×3 draw has a line each side can complete by flipping one mark.
           const lines = winningConditions.map(line => line.filter(index => board[index] === humanMark));
-          const fewestMarks = Math.min(...lines.map(line => line.length));
-          const square = randomChoice(randomChoice(lines.filter(line => line.length === fewestMarks)));
-          stealSquare(square, 'A draw? Let me fix that…');
+          const winningSquares = lines.filter(line => line.length === 1).flat();
+          stealSquare(randomChoice(winningSquares), 'A draw? Let me fix that…');
           return;
         }
         statusElement.textContent = "It's a draw";
